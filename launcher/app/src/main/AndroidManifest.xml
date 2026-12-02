@@ -63,6 +63,9 @@
         <!-- China-market MIUI TV firmware: the Settings and Wi-Fi pills fall back to Xiaomi's settings app.
              Fire TV: the real settings menu lives in the stock launcher (see settings_fallback_components). -->
         <package android:name="com.xiaomi.mitv.settings" />
+        <!-- The Xiaomi screensaver packages screensaver_fallback_components names (screensaver_vendor_first). -->
+        <package android:name="com.xiaomi.mitv.hyper.screensaver" />
+        <package android:name="com.xiaomi.mitv.screensaver" />
         <package android:name="com.tcl.settings" />
         <package android:name="com.amazon.tv.launcher" />
         <!-- Coocaa OS sources for the Inputs menu (coocaa_sources); see CoocaaSources. -->

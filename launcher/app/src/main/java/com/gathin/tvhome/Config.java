@@ -134,7 +134,8 @@ final class Config {
     final boolean iconOnlyInputs;
     /** With vpn_pill, the VPN pill as a round lock button (config.xml / theme icon_only_vpn). */
     final boolean iconOnlyVpn;
-    /** Back on the Home screen opens the clock screensaver instead of doing nothing (config.xml / theme back_opens_clock). */
+    /** Back on the Home screen opens the screensaver (the vendor's own with screensaver_vendor_first, else the
+     * system's start-now shortcut, else the clock) instead of doing nothing (config.xml / theme back_opens_clock). */
     final boolean backOpensClock;
     /** The ambient glow takes a new app's colour in one frame instead of dipping and fading (config.xml / theme glow_snap). */
     final boolean glowSnap;
@@ -236,6 +237,8 @@ final class Config {
     final int videoWallpaperDim;
     /** settings_vendor_first: the header's Settings button opens the vendor settings app when one is installed. */
     final boolean settingsVendorFirst;
+    /** screensaver_vendor_first: the idle clock, Back on Home and the remote's screensaver key open the vendor's own screensaver when one is installed. */
+    final boolean screensaverVendorFirst;
     /** Room kept under the last row, in dp (config.xml, dock_bottom_room); smaller parks the dock lower. */
     final int dockBottomRoom;
     /** "banner" (16:9 tiles) or "square" (the icon alone on a 1:1 card), config.xml tile_shape. */
@@ -248,7 +251,7 @@ final class Config {
     final boolean appGlow;
     /** The rows fade out under the clock instead of being cut off (config.xml, fade_rows); TopFade. */
     final boolean fadeRows;
-    /** Minutes Home may sit untouched before the clock screensaver (config.xml, home_idle_clock_minutes); 0 is off. */
+    /** Minutes Home may sit untouched before the screensaver (config.xml, home_idle_clock_minutes); 0 is off. */
     final int homeIdleClockMinutes;
     /** The dock band as light frosted glass like the pills (config.xml, dock_glass); false keeps the solid band. */
     final boolean dockGlass;
@@ -316,7 +319,8 @@ final class Config {
                    Map<String, Set<String>> wallpaperMoods, boolean gamepadPassthrough, boolean consumeVolumeKeys, boolean volumePausesFilter, boolean homeIgnoreChannelKeys, boolean powerOnHome, boolean homeLongPressHome, boolean wifiStatusWarnings, List<String> topBarApps, boolean showGreeting, boolean headerWhite, boolean clockWallpaper, int clockWallpaperDim, boolean clockGlow, String glassStyle, boolean singleRow, boolean dockBandAll, boolean lunarDate, int lunarUtcOffset, boolean dateBelowClock, boolean vpnPill, String locale, boolean powerOnHomeAlways, boolean inputsConnectedOnly, boolean inputsCecStateOnly,
                    int openOnStartNetworkWait, boolean openOnStartOnWake, boolean iconOnlyVpn, String clockFormat, boolean backOpensClock, boolean glowSnap,
                    boolean settingsKeyClearTask, boolean settingsButtonPanel, boolean videoWallpaper, int videoWallpaperDim,
-                   boolean settingsVendorFirst, int dockBottomRoom, String tileShape, String videoChoice, boolean singleWallpaper) {
+                   boolean settingsVendorFirst, boolean screensaverVendorFirst,
+                   int dockBottomRoom, String tileShape, String videoChoice, boolean singleWallpaper) {
         this.handleViewInputs = handleViewInputs;
         this.tileMenu = tileMenu;
         this.inputKeycodes = inputKeycodes;
@@ -404,6 +408,7 @@ final class Config {
         this.videoWallpaper = videoWallpaper;
         this.videoWallpaperDim = videoWallpaperDim;
         this.settingsVendorFirst = settingsVendorFirst;
+        this.screensaverVendorFirst = screensaverVendorFirst;
         this.dockBottomRoom = dockBottomRoom;
         this.tileShape = tileShape;
         this.videoChoice = videoChoice;
@@ -527,7 +532,7 @@ final class Config {
         boolean librarySelection = res.getBoolean(R.bool.app_library_selection);
         boolean libraryOkOpens = res.getBoolean(R.bool.library_ok_opens);
         boolean uniformTiles = res.getBoolean(R.bool.uniform_tiles);
-        int background = 0xFF000000;
+        int background = res.getColor(R.color.background_color, null) | 0xFF000000;
         int skyIntensity = res.getInteger(R.integer.sky_intensity);
         int[] settingsKeycodes = res.getIntArray(R.array.settings_key_keycodes);
         boolean settingsKeyPanel = res.getBoolean(R.bool.settings_key_panel);
@@ -542,8 +547,13 @@ final class Config {
         boolean videoWallpaper = res.getBoolean(R.bool.video_wallpaper);
         int videoWallpaperDim = res.getInteger(R.integer.video_wallpaper_dim);
         boolean settingsVendorFirst = res.getBoolean(R.bool.settings_vendor_first);
+        boolean screensaverVendorFirst = res.getBoolean(R.bool.screensaver_vendor_first);
         int dockBottomRoom = res.getInteger(R.integer.dock_bottom_room);
         String tileShape = res.getString(R.string.tile_shape);
+        boolean defaultWallpaper = res.getBoolean(R.bool.default_wallpaper);
+        int wallpaperRotationMinutes = res.getInteger(R.integer.wallpaper_rotation_minutes);
+        int wallpaperDimDefault = res.getInteger(R.integer.wallpaper_dim);
+        int dockOpacityDefault = res.getInteger(R.integer.dock_opacity);
         boolean appGlow = res.getBoolean(R.bool.app_glow);
         boolean fadeRows = res.getBoolean(R.bool.fade_rows);
         int idleClockMinutes = res.getInteger(R.integer.home_idle_clock_minutes);
@@ -665,6 +675,7 @@ final class Config {
             videoWallpaper = bool(json, "video_wallpaper", videoWallpaper);
             videoWallpaperDim = integer(json, "video_wallpaper_dim", videoWallpaperDim, 0, 90);
             settingsVendorFirst = bool(json, "settings_vendor_first", settingsVendorFirst);
+            screensaverVendorFirst = bool(json, "screensaver_vendor_first", screensaverVendorFirst);
             dockBottomRoom = integer(json, "dock_bottom_room", dockBottomRoom, 0, 120);
             tileShape = string(json, "tile_shape", tileShape);
             appGlow = bool(json, "app_glow", appGlow);
@@ -723,12 +734,15 @@ final class Config {
         advancedEffects = choices.getBoolean("advanced_effects", advancedEffects);
         File wallpaper = dir != null ? new File(dir, WALLPAPER_NAME) : null;
         if (wallpaper != null && !(wallpaper.isFile() && wallpaper.length() > 0)) wallpaper = null;
-        // A theme can also switch the wallpaper off while the file is still there.
-        boolean wallpaperEnabled = json == null || bool(json, "wallpaper", true);
+        // A theme can also switch the wallpaper off while the file is still there (config.xml default_wallpaper).
+        boolean wallpaperEnabled = json == null ? defaultWallpaper : bool(json, "wallpaper", defaultWallpaper);
         if (!wallpaperEnabled) wallpaper = null;
-        int rotationMinutes = json == null ? 0 : integer(json, "wallpaper_rotation_minutes", 0, 0, 1440);
-        int wallpaperDim = json == null ? 0 : integer(json, "wallpaper_dim", 0, 0, 90);
-        int dockOpacity = json == null ? 100 : integer(json, "dock_opacity", 100, 0, 100);
+        int rotationMinutes = json == null ? wallpaperRotationMinutes
+                : integer(json, "wallpaper_rotation_minutes", wallpaperRotationMinutes, 0, 1440);
+        int wallpaperDim = json == null ? wallpaperDimDefault
+                : integer(json, "wallpaper_dim", wallpaperDimDefault, 0, 90);
+        int dockOpacity = json == null ? dockOpacityDefault
+                : integer(json, "dock_opacity", dockOpacityDefault, 0, 100);
         dockOpacity = chosenDockOpacity(choices.getInt(DOCK_OPACITY_KEY, -1), dockOpacity);
         clockFormat = choices.getString(CLOCK_FORMAT_KEY, clockFormat);
         String wallpaperOrder = json == null ? WallpaperRotation.ORDER_SHUFFLE
@@ -778,7 +792,7 @@ final class Config {
                 dateBelowClock, vpnPill, locale, powerOnHomeAlways, inputsConnectedOnly, inputsCecStateOnly,
                 Math.max(0, Math.min(600, openOnStartNetworkWait)), openOnStartOnWake, iconOnlyVpn, clockFormat, backOpensClock, glowSnap,
                 settingsKeyClearTask, settingsButtonPanel, videoWallpaper, Math.max(0, Math.min(90, videoWallpaperDim)),
-                settingsVendorFirst, Math.max(0, Math.min(120, dockBottomRoom)), tileShape,
+                settingsVendorFirst, screensaverVendorFirst, Math.max(0, Math.min(120, dockBottomRoom)), tileShape,
                 choices.getString("video_choice", null),
                 "single".equals(choices.getString("wallpaper_mode", "rotate")));
     }

@@ -19,6 +19,11 @@ final class SystemSettings {
      *  Set once by MainActivity from the config; false keeps the stock behaviour. */
     static boolean vendorFirst;
 
+    /** screensaver_vendor_first: true makes the idle clock, Back on Home and the remote's screensaver key
+     *  open the vendor's own screensaver from screensaver_fallback_components. Set once by MainActivity
+     *  from the config; false keeps the stock behaviour. */
+    static boolean screensaverVendorFirst;
+
     static Intent intent(Context context, String action) {
         PackageManager pm = context.getPackageManager();
         Intent standard = new Intent(action);
@@ -88,5 +93,40 @@ final class SystemSettings {
             return new Intent().setComponent(xiaomi);
         }
         return intent(context, Settings.ACTION_DISPLAY_SETTINGS);
+    }
+
+    /**
+     * The screensaver activity: the first installed entry from config.xml's screensaver_fallback_components
+     * when screensaver_vendor_first is on (e.g. Xiaomi HyperOS / MIUI TV), else the AOSP TV screensaver
+     * shortcut (Somnambulator), falling back to ClockActivity.
+     */
+    static Intent screensaverIntent(Context context) {
+        PackageManager pm = context.getPackageManager();
+        if (screensaverVendorFirst) {
+            for (String value : context.getResources().getStringArray(R.array.screensaver_fallback_components)) {
+                ComponentName component = ComponentName.unflattenFromString(value);
+                if (component == null) continue;
+                // Explicit resolveActivity() always succeeds, so check the package exists instead.
+                try {
+                    pm.getPackageInfo(component.getPackageName(), 0);
+                } catch (PackageManager.NameNotFoundException e) {
+                    continue;
+                }
+                Intent vendor = new Intent(Intent.ACTION_MAIN).setComponent(component);
+                // The Xiaomi screensaver opens its saver view rather than the picker.
+                vendor.putExtra("Source", "timeout");
+                vendor.putExtra("show_saver_list", false);
+                vendor.putExtra("show_widget_view", true);
+                vendor.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                return vendor;
+            }
+        }
+        Intent dream = new Intent(Intent.ACTION_MAIN)
+                .setClassName("com.android.systemui", "com.android.systemui.Somnambulator");
+        dream.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (pm.resolveActivity(dream, 0) != null) return dream;
+        Intent clock = new Intent(context, ClockActivity.class);
+        clock.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return clock;
     }
 }

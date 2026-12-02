@@ -122,11 +122,18 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private boolean homeIgnoreChannelKeys;
     /** Launcher settings' change count this Home was built with (see onResume). */
     private long settingsRevision;
-    /** Idle time on Home before ClockActivity; 0 is off (config.xml, home_idle_clock_minutes). */
+    /** Idle time on Home before the screensaver; 0 is off (config.xml, home_idle_clock_minutes). */
     private long idleClockMs;
-    /** Back on Home opens ClockActivity (config.xml, back_opens_clock). */
+    /** Back on Home opens the screensaver (config.xml, back_opens_clock): the vendor's own when
+     * screensaver_vendor_first finds one, else the system's start-now shortcut, else ClockActivity. */
     private boolean backOpensClock;
-    private final Runnable showIdleClock = () -> startActivity(new Intent(this, ClockActivity.class));
+    private final Runnable showIdleClock = () -> {
+        try {
+            startActivity(SystemSettings.screensaverIntent(this));
+        } catch (Exception e) {
+            startActivity(new Intent(this, ClockActivity.class));
+        }
+    };
     private String liveTvAction;
     private String liveTvInputId;
     /** The app library is on (config.xml, app_library): only then can the tile menu take an app off Home. */
@@ -142,6 +149,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private boolean coocaaSources;
 
     private AppAdapter adapter;
+    private DockDecoration dockDecoration;
     private RecyclerView grid;
     private FrameLayout root;
     /**
@@ -577,6 +585,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         getWindow().setBackgroundDrawable(null);
         wallpaperPlayer = new WallpaperPlayer(this, root, cfg);
         SystemSettings.vendorFirst = cfg.settingsVendorFirst;
+        SystemSettings.screensaverVendorFirst = cfg.screensaverVendorFirst;
         AppAdapter.squareTiles = "square".equals(cfg.tileShape);
         // A single row packs many tiles across: keep a real gap between them instead of letting them touch.
         AppAdapter.gapDp = cfg.singleRow ? 22f : 12f;
@@ -773,8 +782,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             public void onChildViewDetachedFromWindow(@NonNull View v) {
             }
         });
-        if (dockRow) grid.addItemDecoration(new DockDecoration(COLUMNS, density, cinematic, cfg.alwaysShowNames, cfg.dockOpacity, cfg.dockGlass, cfg.dockEvenPadding, cfg.dockBand,
-                singleRow, cfg.dockBandAll));
+        if (dockRow) {
+            dockDecoration = new DockDecoration(COLUMNS, density, cinematic, cfg.alwaysShowNames, cfg.dockOpacity, cfg.dockGlass, cfg.dockEvenPadding, cfg.dockBand,
+                    singleRow, cfg.dockBandAll);
+            grid.addItemDecoration(dockDecoration);
+        }
         if (cfg.fadeRows) TopFade.attach(grid, 48 * density);
         // Reduced motion: the tiles are simply there, with no entrance (reloadApps skips it there too).
         if (animations && !reducedMotion) {
@@ -813,7 +825,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             } else if (!paddingSettled) {
                 paddingSettled = true;
                 grid.setVisibility(View.VISIBLE);
-                // A vertical grid parks the dock on the new padding line by scrolling (onTileFocused); a sideways
+                // A vertical grid parks the dock on the new padding line, or below it while the dock is focused
+                // (onTileFocused); a sideways
                 // row cannot scroll vertically, and the layout request made from inside this layout pass is
                 // dropped, so lay the row out again on the next frame. The glass and the title were placed for the
                 // old position, so fit them again once it has moved.
@@ -1385,6 +1398,20 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         cards = moduleCards ? CardFeature.run(() -> Cards.discover(this, hiddenApps,
                 () -> Cards.load(Cards.storeFile(this)), leanback), none) : none;
         adapter.reload(cards.isEmpty() ? none : CardFeature.run(() -> Cards.shown(cards), none), leanback);
+        int appCount = adapter.appCount();
+        int targetColumns = activeConfig != null ? activeConfig.columns : COLUMNS;
+        int effectiveColumns = Math.min(targetColumns, Math.max(1, appCount));
+        if (effectiveColumns != COLUMNS) {
+            COLUMNS = effectiveColumns;
+            if (!singleRow) {
+                GridLayoutManager lm = (GridLayoutManager) grid.getLayoutManager();
+                if (lm != null) lm.setSpanCount(COLUMNS);
+            }
+            adapter.setColumns(COLUMNS);
+            if (dockDecoration != null) dockDecoration.setDockSize(COLUMNS);
+            grid.invalidateItemDecorations();
+            grid.requestLayout();
+        }
         lastFocusedKey = returnKey;
         lastFocused = returnSlot;
         packageSequence = currentPackageSequence(packageSequence);
@@ -1915,7 +1942,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
         // Home screen: Back goes nowhere, unless back_opens_clock is on.
-        if (backOpensClock) startActivity(new Intent(this, ClockActivity.class));
+        if (backOpensClock) {
+            try {
+                startActivity(SystemSettings.screensaverIntent(this));
+            } catch (Exception e) {
+                startActivity(new Intent(this, ClockActivity.class));
+            }
+        }
     }
 
     // ---- glass highlight -------------------------------------------------------------------------
@@ -2015,23 +2048,40 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         View item = (View) card.getParent();
         if (dockRow && (singleRow || position < COLUMNS)) {
-            // Dock: park it at the bottom of the screen and show the top shelf for this app. In a single row
-            // every tile is in the dock's row, which never scrolls vertically.
+            // Dock: park it lower on the screen and show the top shelf for this app. gridPaddingTop reserves
+            // itemH*rowsBelowDock under the dock so the next row stays visible at rest; while the dock is focused
+            // that row would sit right under the tray, so park the dock that much lower and push it off the bottom.
+            // In a single row every tile is in the dock's row, which never scrolls vertically.
             int decoratedTop = item.getTop() - (int) (6 * density);
-            int dy = decoratedTop - grid.getPaddingTop();
-            // A 1px mismatch used to start a scroll on every dock move. Only scroll when the row is
+            int itemH = AppAdapter.itemHeightPx(card.getHeight(), density);
+            int hideRoom = singleRow ? 0 : itemH * activeConfig.rowsBelowDock;
+            int dockPark = grid.getPaddingTop() + hideRoom;
+            int dy = decoratedTop - dockPark;
+            // A 1px mismatch used to start a scroll on every dock move. Only move when the row is
             // actually off; reduced motion does it in one jump so it does not fight the highlight.
-            boolean scroll = !singleRow && Math.abs(dy) > (int) (8 * density);
-            if (scroll) {
-                if (!animations || reducedMotion) grid.scrollBy(0, dy);
-                else grid.smoothScrollBy(0, dy);
+            boolean park = !singleRow && Math.abs(dy) > (int) (8 * density);
+            if (park) {
+                if (dy >= 0 || hideRoom == 0) {
+                    // At or above the padding line a plain scroll reaches the park; toward the start the
+                    // grid stops on the line by itself.
+                    if (!animations || reducedMotion) grid.scrollBy(0, dy);
+                    else grid.smoothScrollBy(0, dy);
+                } else {
+                    // Below the line the dock is the grid's first row, and scrollBy clamps on the line
+                    // (nothing above the dock can fill the gap), so anchor the layout at the park instead
+                    // of scrolling. The jump is a relayout that onScrolled reports as no distance, which
+                    // would leave the glass behind; refit it once the tile sits where the anchor put it.
+                    ((GridLayoutManager) grid.getLayoutManager()).scrollToPositionWithOffset(0, hideRoom);
+                    grid.post(this::refitGlass);
+                }
             }
-            showHero(position, scroll ? r.top - dy : r.top);
+            showHero(position, park ? r.top - dy : r.top);
         } else {
             // Below the dock (or in a plain grid) the glow follows the tile without the big name; letting it
             // fade out left the grid on plain black.
             showGlowOnly(position);
-            // Scroll just enough so the whole glass (not only the tile) is visible.
+            // Scroll just enough so the whole glass (not only the tile) is visible. Reveal first so the row below
+            // the dock comes back on screen after the dock was parked low, then nudge if the glass still clips.
             revealRect.set(0, -(int) pad * 2, item.getWidth(), item.getHeight() + (int) pad);
             grid.requestChildRectangleOnScreen(item, revealRect, reducedMotion);
         }

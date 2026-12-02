@@ -193,9 +193,9 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     /** Reorder mode: no empty dock slots, so every position holds a tile that can move. */
     private boolean reordering;
     private final TileListener listener;
-    private final int dockSize;
+    private int dockSize;
     /** config columns: in a single row it is how many tiles share the width, so more columns mean smaller icons. */
-    private final int columns;
+    private int columns;
     /** config dock_row: false makes the dock apps the first tiles of one plain grid (names shown, no empty slots). */
     private final boolean dockRow;
     /** config single_row: tiles sit in one sideways row, each as wide as a grid column would be. */
@@ -494,6 +494,35 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         }
         h.card.setVisibility(View.VISIBLE);
         h.card.setFocusable(true);
+        View parentView = (View) h.itemView.getParent();
+        if (parentView != null && parentView.getWidth() > 0) {
+            int width = parentView.getWidth();
+            int inner = width - parentView.getPaddingLeft() - parentView.getPaddingRight();
+            int sizing = singleRow ? columns : dockSize;
+            float density = ctx.getResources().getDisplayMetrics().density;
+            int w = tileWidthPx(inner, parentView.getHeight(), sizing, rowsBelowDock, dockTitle, dockRow, density);
+            int hPx = tileHeightPx(w);
+            if (h.card.getLayoutParams().width != w || h.card.getLayoutParams().height != hPx) {
+                h.card.getLayoutParams().width = w;
+                h.card.getLayoutParams().height = hPx;
+                h.card.setLayoutParams(h.card.getLayoutParams());
+                ViewGroup.MarginLayoutParams nameLp = (ViewGroup.MarginLayoutParams) h.name.getLayoutParams();
+                nameLp.width = w;
+                nameLp.topMargin = hPx + Math.round((dockRow ? 7 : 4) * density);
+                h.name.setLayoutParams(nameLp);
+                if (uniformTiles) {
+                    View icon = h.itemView.findViewById(R.id.icon);
+                    if (icon != null) {
+                        FrameLayout.LayoutParams iconLp = (FrameLayout.LayoutParams) icon.getLayoutParams();
+                        iconLp.width = iconLp.height = Math.round(hPx * ICON_SHARE);
+                        icon.setLayoutParams(iconLp);
+                    }
+                }
+            }
+            if (singleRow && h.itemView.getLayoutParams() != null && sizing > 0) {
+                h.itemView.getLayoutParams().width = inner / sizing;
+            }
+        }
         h.name.setText(e.name);
         // The dock has no labels, unless always_show_names asks for them (DockDecoration then makes room in the band).
         // In a single row every tile is the dock's kind: the big title above names it.
@@ -697,7 +726,15 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
     /** Dock slots that hold an app: the whole dock unless some slots are empty. */
     int dockFilled() {
-        return emptySlots > 0 ? docked : dockSize;
+        return emptySlots > 0 ? docked : Math.min(items.size(), dockSize);
+    }
+
+    void setColumns(int columns) {
+        if (this.columns != columns || this.dockSize != columns) {
+            this.columns = columns;
+            this.dockSize = columns;
+            notifyDataSetChanged();
+        }
     }
 
     /** A position focus can land on: an empty dock slot gives the last dock app. */

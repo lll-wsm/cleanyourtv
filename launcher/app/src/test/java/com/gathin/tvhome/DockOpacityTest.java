@@ -17,9 +17,10 @@ public class DockOpacityTest {
     }
 
     @Test public void anOutOfRangeChoiceIsIgnored() {
-        // Below 30 the band would vanish and the dock lose its shape; the theme key has the same floor.
-        assertEquals(80, Config.chosenDockOpacity(0, 80));
-        assertEquals(80, Config.chosenDockOpacity(29, 80));
+        // 0% is allowed (outline-only band); only values outside 0-100 are ignored.
+        assertEquals(0, Config.chosenDockOpacity(0, 80));
+        assertEquals(29, Config.chosenDockOpacity(29, 80));
+        assertEquals(80, Config.chosenDockOpacity(-1, 80));
         assertEquals(80, Config.chosenDockOpacity(101, 80));
     }
 }

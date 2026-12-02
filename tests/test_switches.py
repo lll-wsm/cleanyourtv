@@ -36,23 +36,27 @@ SRC_RE = re.compile(r'\bsrc="([^"]*)"')
 # out of the file, so the page cannot drift from the checker.
 MAX_WIDTH = 1920
 
-# Keys from before screenshots were required. This list only shrinks: once a key has a row in
-# docs/switches.md, take it off here.
+# Keys with no row in docs/switches.md: the ones from before screenshots were required, and
+# config.xml-only keys a TV screenshot cannot show on its own. Once a key has a row there, take it
+# off here.
 SCREENSHOT_WANTED = {
     "accent_color", "advanced_effects", "always_show_names", "ambient_glow", "animations",
     "app_banners", "app_glow", "app_keys", "app_labels", "app_library", "app_library_selection",
     "background_color", "boot_to_live_tv", "cinematic_art", "cinematic_dots", "cinematic_home",
-    "cinematic_scrim", "cinematic_white_focus", "coocaa_sources", "dock_apps", "dock_even_padding",
+    "cinematic_scrim", "cinematic_white_focus", "coocaa_sources", "default_wallpaper", "dock_apps",
+    "dock_bottom_room", "dock_even_padding",
     "dock_glass", "dock_opacity", "dock_row", "dock_title", "fade_rows", "festival_until", "fill_dock",
     "focus_overshoot", "glow_style", "greeting", "greeting_name", "handle_view_inputs", "hidden_apps",
     "icon_only_buttons", "icon_only_inputs", "input_action", "input_key_keycodes", "input_sources",
     "input_uri_scheme", "key_filter", "launch_actions", "launcher_settings_button", "library_apps",
     "library_button", "live_tv_action", "lunar_utc_offset", "live_tv_input_id", "live_tv_package", "module_cards",
     "race_calendar", "reduced_motion", "reorder_button", "restore_key_services", "rows_below_dock",
-    "settings_fallback_components", "settings_key_keycodes", "settings_key_scancodes", "shamsi_date",
+    "screensaver_fallback_components", "screensaver_vendor_first", "settings_fallback_components",
+    "settings_key_keycodes", "settings_key_scancodes", "settings_vendor_first", "shamsi_date",
     "show_home_settings_shortcut", "show_inputs_pill", "show_network_pill", "show_stats",
     "source_panel_action", "source_panel_extra", "source_panel_service", "stock_home_redirect",
-    "tile_menu", "top_menu", "vpn_app", "wallpaper", "wallpaper_captions", "wallpaper_dim",
+    "tile_menu", "tile_shape", "top_menu", "video_wallpaper", "video_wallpaper_dim", "vpn_app",
+    "wallpaper", "wallpaper_captions", "wallpaper_dim",
     "wallpaper_moods", "wallpaper_order", "wallpaper_true_color", "wifi_label_width",
     "wifi_status_color",
 }

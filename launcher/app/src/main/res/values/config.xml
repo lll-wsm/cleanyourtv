@@ -17,11 +17,11 @@
     </string-array>
 
     <!-- Apps pinned to the dock row at the bottom, in this order. Missing apps are skipped. -->
-    <string-array name="dock_apps">
-        <item>com.netflix.ninja</item>
-        <item>com.amazon.amazonvideo.livingroom</item>
-        <item>com.google.android.youtube.tv</item>
-        <item>in.startv.hotstar</item>
+    <string-array name="dock_apps" translatable="false">
+        <item>com.lm.leapacc</item>
+        <item>com.cibn.tv</item>
+        <item>com.quark.yun.tv</item>
+        <item>com.tvrecords.screenrecorder</item>
     </string-array>
     <!-- With fewer dock_apps than columns (or a dock app that is not installed), the free dock slots take
          the first grid apps, so the dock never shows a gap. false leaves them empty (#162); a theme can
@@ -119,7 +119,7 @@
          own source picker instead, started by itself for every row, ahead of the standard way: for firmware that
          answers the channel URI with "unsupported" (Redmi X65, MiTV-NSOP0:
          com.xiaomi.mitv.tvplayer/.ExternalSourceActivity opens its HDMI 1 / HDMI 2 / AV overlay). Leave empty to omit. -->
-    <string name="input_action" translatable="false"></string>
+    <string name="input_action" translatable="false">com.xiaomi.mitv.tvplayer.EXTSRC_PLAY</string>
     <!-- Inputs menu: a scheme to send the input's passthrough URI with instead of content:// (and no channel MIME
          type). YaOS: live-tv. Its source player answers live-tv://android.media.tv/passthrough/<input>, while the
          content:// URI goes to its channel player, which resumes the last film it played. Leave empty to omit. -->
@@ -165,6 +165,10 @@
          com.xiaomi.mitv.tvplayer.EXTSRC_PLAY and MStar numbers: HW5=23, HW6=24, HW7=25, HW8=-, HW2=2,
          HW3=-, HW4=- (see examples/redmi-mitv-mftp0). Leave empty to omit. -->
     <string-array name="input_sources" translatable="false">
+        <item>HW5=23</item>
+        <item>HW6=24</item>
+        <item>HW7=25</item>
+        <item>HW1=2</item>
     </string-array>
 
     <!-- Remote buttons that open Settings, by Linux scancode (HOME_KEY_SERVICE=1 build-and-install.sh). Remotes
@@ -324,7 +328,7 @@
     <!-- The dock band as light frosted glass, like the Inputs, Wi-Fi and Settings pills, so a sky or wallpaper shows
          through it. false (the default) keeps the solid near-black band, or the cinematic shelf's dark glass. Can
          also be set with "dock_glass": true in a theme's config.json. -->
-    <bool name="dock_glass">false</bool>
+    <bool name="dock_glass">true</bool>
     <!-- Draw the dock band and its edge. false leaves the tiles floating on the wallpaper (config.xml dock_band). -->
     <bool name="dock_band">true</bool>
     <!-- Every app in one row: the dock apps first, the rest after them, and the row scrolls sideways when focus
@@ -333,7 +337,7 @@
     <bool name="single_row">false</bool>
     <!-- With single_row, the band runs behind every app in the row, apps installed later included, instead of
          the dock apps only. Can also be set with "dock_band_all" in a theme. -->
-    <bool name="dock_band_all">false</bool>
+    <bool name="dock_band_all">true</bool>
     <!-- The dock band's padding equals the gap between its tiles on all four sides (as far as the grid's edges leave room),
          so its corners are concentric with the tiles' and the spacing reads even. false (the default) keeps the fixed
          14dp above and below, up to 22dp at the sides and 26dp corners. Can also be set with "dock_even_padding": true in a theme's config.json. -->
@@ -403,6 +407,17 @@
          pictures in wallpapers/ ("01-dusk.jpg<TAB>Dusk over the peaks", one per line). A picture without a line
          shows no name. Can also be set with "wallpaper_captions": true in a theme's config.json. -->
     <bool name="wallpaper_captions">false</bool>
+    <!-- Show a wallpaper behind Home when one is available (config.xml default_wallpaper). false shows the plain background. -->
+    <bool name="default_wallpaper">true</bool>
+    <!-- Minutes between wallpaper changes in the wallpapers/ collection (config.xml wallpaper_rotation_minutes). 0 shows one still picture. -->
+    <integer name="wallpaper_rotation_minutes">60</integer>
+    <!-- How far the wallpaper is dimmed, 0 to 90, so the clock and names stay readable (config.xml wallpaper_dim). -->
+    <integer name="wallpaper_dim">30</integer>
+    <!-- Dock band opacity in percent, 0 to 100 (config.xml dock_opacity). 100 is solid. -->
+    <integer name="dock_opacity">100</integer>
+    <!-- Plain background colour behind everything when there is no wallpaper, #RRGGBB; an alpha channel is
+         ignored here, unlike a theme's background_color (config.xml background_color). -->
+    <color name="background_color">#1A1114</color>
     <!-- A video behind Home instead of the picture collection: the first .mp4 in
          Android/data/<package>/files/videos/, silent, looping, released whenever Home is not in front so the
          TV's one or two hardware decoders stay free for the app the viewer opens. Off by default; a theme turns
@@ -411,7 +426,7 @@
     <bool name="video_wallpaper">false</bool>
     <!-- How far the film behind Home is dimmed, 0 to 90, so the clock and the app names stay readable over a bright
          clip (theme key video_wallpaper_dim). 0 draws no shade at all. -->
-    <integer name="video_wallpaper_dim">0</integer>
+    <integer name="video_wallpaper_dim">35</integer>
     <!-- The header's Settings button opens the vendor settings app (settings_fallback_components, Xiaomi's
          Account & Security with the ADB switch) instead of the standard Android TV settings screen, when one is
          installed. Theme key settings_vendor_first. The Settings menu's "Native settings" row keeps opening the
@@ -419,10 +434,10 @@
     <bool name="settings_vendor_first">false</bool>
     <!-- Room in dp kept under the last row of the dock and grid (AppAdapter.BOTTOM_ROOM_DP is 30). Smaller parks
          the dock lower on the screen; 30 matches the layout as drawn. Theme key dock_bottom_room. -->
-    <integer name="dock_bottom_room">30</integer>
+    <integer name="dock_bottom_room">10</integer>
     <!-- Tile shape: "banner" keeps the 16:9 card a TV app's banner is drawn for; "square" makes every tile the
          icon alone on a 1:1 card with the 22% corner an app icon has, the macOS dock look. Theme key tile_shape. -->
-    <string name="tile_shape" translatable="false">banner</string>
+    <string name="tile_shape" translatable="false">square</string>
     <!-- Rotating wallpapers grouped by the time of day, as JSON: {"morning": [file names], "evening": [...],
          "night": [...]}. While set, the rotation picks only from the group that fits now: morning from sunrise to
          noon, evening until half an hour after sunset, night the rest, with the sun at latitude and longitude (07:00
@@ -437,7 +452,7 @@
 
     <!-- Grid rows left visible under the dock on the home screen. 0 = dock sits at the very bottom. Tiles shrink if
          the dock, its title and this many rows would not otherwise fit the screen height. -->
-    <integer name="rows_below_dock">0</integer>
+    <integer name="rows_below_dock">1</integer>
 
     <!-- The focused dock app's name in large type above the dock. false keeps only the glow, which leaves room
          for bigger tiles when rows_below_dock is 2 or 3. -->
@@ -445,7 +460,7 @@
 
     <!-- Tiles per row in the grid; the dock always has this many slots. Tiles are 180dp wide at 4 columns and
          shrink to fit from 5 up (about 144dp at 5, 117dp at 6 on a 1080p TV). -->
-    <integer name="columns">4</integer>
+    <integer name="columns">8</integer>
 
     <!-- Basic motion is on; advanced effects are opt-in in the launcher's own Settings screen. -->
     <bool name="animations">true</bool>
@@ -456,10 +471,10 @@
     <bool name="show_home_settings_shortcut">false</bool>
 
     <!-- Installed launchable apps, including ordinary Android apps. Also settable in config.json. -->
-    <bool name="app_library">false</bool>
+    <bool name="app_library">true</bool>
     <!-- Every app tile is its icon on a card tinted from that icon, name only under the focused tile,
          instead of each app's own banner. Off by default; a theme can set "uniform_tiles": true. -->
-    <bool name="uniform_tiles">false</bool>
+    <bool name="uniform_tiles">true</bool>
     <!-- Optional direct Home picker in the app library: OK toggles the checkmark, checked apps first.
          Off by default; a theme can set "app_library_selection": true (also needs app_library). -->
     <bool name="app_library_selection">false</bool>
@@ -474,6 +489,9 @@
          (many China-market TVs, e.g. Coocaa 8R145), a fresh Home with app_library on would otherwise be
          nearly empty. Empty (off) by default, so existing setups change nothing. -->
     <string-array name="library_apps" translatable="false">
+        <item>com.lm.leapacc</item>
+        <item>com.player.iptv2023</item>
+        <item>com.skyjos.owlfiles.tv</item>
     </string-array>
 
     <!-- Packages the App library catalogue never offers, even with app_library on (config.xml
@@ -545,7 +563,7 @@
     <!-- The glow behind the dock in the focused app's colour (red for YouTube, blue for Prime Video). false keeps
          only background_color or the wallpaper behind everything. Can also be set with "ambient_glow": false in a
          theme's config.json. -->
-    <bool name="ambient_glow">true</bool>
+    <bool name="ambient_glow">false</bool>
     <!-- true: when the focus moves to an app of another colour, the ambient glow takes the new colour in one frame
          instead of dimming and fading back in. Each frame of that fade repaints the whole screen, about 40 per key
          press, which a slow GPU such as the Mali-G52 cannot keep up with. Can also be set with "glow_snap" in a
@@ -558,14 +576,25 @@
          The grid then draws into a hardware layer, about 6 MB of graphics memory at 1080p, so it is off by default.
          Can also be set with "fade_rows": true in a theme's config.json. -->
     <bool name="fade_rows">false</bool>
-    <!-- Minutes Home may sit untouched before it shows the clock screensaver (ClockActivity); 0 turns it off.
-         Unlike the system screensaver this never starts over live TV or an app, which matters on TVs whose
-         Live TV window does not keep the screen on (CVTE): there the system screensaver would start in the
+    <!-- The screensaver the launcher starts (home_idle_clock_minutes, back_opens_clock and the remote's
+         screensaver key) opens the first installed entry from screensaver_fallback_components instead of the
+         AOSP TV "start now" shortcut (Somnambulator). Theme key screensaver_vendor_first. -->
+    <bool name="screensaver_vendor_first">true</bool>
+    <!-- Vendor screensaver activities tried in order, each as package/activity; each package must also be
+         visible through <queries> in the manifest. -->
+    <string-array name="screensaver_fallback_components" translatable="false">
+        <item>com.xiaomi.mitv.hyper.screensaver/com.xiaomi.mitv.hyper.screensaver.MainActivity</item>
+        <item>com.xiaomi.mitv.screensaver/com.xiaomi.mitv.screensaver.MainActivity</item>
+    </string-array>
+    <!-- Minutes Home may sit untouched before it shows the screensaver; 0 turns it off. With
+         screensaver_vendor_first that is the vendor's screensaver, else the system's "start now"
+         shortcut, else ClockActivity. ClockActivity never starts over live TV or an app, which matters on
+         TVs whose Live TV window does not keep the screen on (CVTE): there the others would start in the
          middle of a programme. Can also be set with "home_idle_clock_minutes": 10 in a theme's config.json. -->
     <integer name="home_idle_clock_minutes">0</integer>
-    <!-- Back on the Home screen opens the clock screensaver (ClockActivity, the same screen as
-         home_idle_clock_minutes). Back keeps working as usual inside apps and Settings; only Home's own Back
-         press changes. Off by default (Back does nothing on Home); a theme can set "back_opens_clock": true. -->
+    <!-- Back on the Home screen opens the screensaver (the same one home_idle_clock_minutes starts). Back
+         keeps working as usual inside apps and Settings; only Home's own Back press changes. Off by default
+         (Back does nothing on Home); a theme can set "back_opens_clock": true. -->
     <bool name="back_opens_clock">false</bool>
     <!-- The clock screensaver (Home idle clock and the system screensaver) over Home's wallpaper instead of black with
          a coloured glow. The clock still moves every minute. Can also be set with "clock_wallpaper" in a theme. -->

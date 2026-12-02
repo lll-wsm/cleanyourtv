@@ -206,6 +206,19 @@ class KeysTableCoversConfigXmlTest(unittest.TestCase):
             with self.subTest(fact=fact):
                 self.assertIn(fact, meaning, f"the row does not state {fact}")
 
+    def test_screensaver_fallback_components_has_its_row(self):
+        row = row_for(self.text, "screensaver_fallback_components")
+        self.assertTrue(row, "the Keys table has no screensaver_fallback_components row")
+        self.assertIn("config.xml", type_cell(row), "the row has to say the key is config.xml only")
+        meaning = meaning_cell(row)
+        for fact in ("<queries>", "package/activity"):
+            with self.subTest(fact=fact):
+                self.assertIn(fact, meaning, f"the row does not state {fact}")
+        code = SYSTEM_SETTINGS.read_text(encoding="utf-8")
+        self.assertIn("R.array.screensaver_fallback_components", code,
+                      "SystemSettings.java no longer reads screensaver_fallback_components: drop or "
+                      "rewrite its row")
+
     def test_the_row_survives_a_change_in_the_code(self):
         # The row describes what SystemSettings.java does; if that moves, the row has to move with it.
         code = SYSTEM_SETTINGS.read_text(encoding="utf-8")
@@ -232,20 +245,21 @@ class KeysTableCoversConfigXmlTest(unittest.TestCase):
     def test_the_fallback_entries_are_visible_to_the_launcher(self):
         # config.xml asks for it: a vendor screen whose package is not in <queries> is never found on
         # Android 11, so a new entry that forgets the manifest line would silently do nothing.
-        block = re.search(r'<string-array name="settings_fallback_components".*?</string-array>',
-                          self.config, re.S)
-        array = block.group(0) if block else ""
-        self.assertTrue(array, "settings_fallback_components is not a string-array in config.xml")
-        items = [item.strip() for item in FALLBACK_ITEM.findall(array)]
-        self.assertTrue(items, "settings_fallback_components has no entries left")
         visible = set(QUERIES_PACKAGE.findall(MANIFEST.read_text(encoding="utf-8")))
-        for item in items:
-            with self.subTest(item=item):
-                self.assertIn("/", item, "an entry is not package/activity")
-                package = item.split("/")[0]
-                self.assertIn(package, visible,
-                              f"`{package}` is a settings fallback but not in the manifest's <queries>: "
-                              f"package visibility hides it, so the fallback can never match")
+        for name in ("settings_fallback_components", "screensaver_fallback_components"):
+            with self.subTest(array=name):
+                block = re.search(r'<string-array name="%s".*?</string-array>' % name, self.config, re.S)
+                array = block.group(0) if block else ""
+                self.assertTrue(array, f"{name} is not a string-array in config.xml")
+                items = [item.strip() for item in FALLBACK_ITEM.findall(array)]
+                self.assertTrue(items, f"{name} has no entries left")
+                for item in items:
+                    with self.subTest(item=item):
+                        self.assertIn("/", item, "an entry is not package/activity")
+                        package = item.split("/")[0]
+                        self.assertIn(package, visible,
+                                      f"`{package}` is a {name} entry but not in the manifest's <queries>: "
+                                      f"package visibility hides it, so the fallback can never match")
 
     def test_the_exemption_is_still_right(self):
         # latitude and longitude stay out of the table (tests/test_sky_place_note.py requires it), so
