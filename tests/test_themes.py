@@ -13,8 +13,11 @@ THEMES = ROOT / "themes"
 MAX_SCREENSHOT = 300 * 1024
 
 
+SKIP = {"live-wallpaper", "static-wallpaper"}  # .gitignore keeps the person's own folders out of a checkout
+
+
 def folders():
-    return sorted(p for p in THEMES.iterdir() if p.is_dir())
+    return sorted(p for p in THEMES.iterdir() if p.is_dir() and p.name not in SKIP)
 
 
 def jpeg_size(data):
