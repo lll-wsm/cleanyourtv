@@ -41,7 +41,9 @@ final class ThumbCache {
     }
 
     static File fileFor(Context context, File source) {
-        return new File(context.getExternalFilesDir(null), "thumb2-" + source.getName() + ".jpg");
+        File parent = source.getParentFile();
+        String prefix = parent != null && "videos".equals(parent.getName()) ? "thumb2-v-" : "thumb2-p-";
+        return new File(context.getExternalFilesDir(null), prefix + source.getName() + ".jpg");
     }
 
     /** The stored thumbnail, or null when there is none or it is older than the file it was made from. */
@@ -135,7 +137,7 @@ final class ThumbCache {
                     candidate.recycle();
                 }
             }
-            return best;
+            return scaleToWidth(best);
         } catch (Exception e) {
             Log.w(TAG, "could not read a frame from " + film.getName(), e);
             return null;
@@ -145,6 +147,15 @@ final class ThumbCache {
             } catch (Exception ignored) {
             }
         }
+    }
+
+    /** Scales a decoded video frame down to thumbnail width so 4K stills never sit in memory or the cache. */
+    static Bitmap scaleToWidth(Bitmap source) {
+        if (source == null || source.getWidth() <= WIDTH || source.getHeight() <= 0) return source;
+        int targetHeight = Math.max(1, Math.round(source.getHeight() * (WIDTH / (float) source.getWidth())));
+        Bitmap scaled = Bitmap.createScaledBitmap(source, WIDTH, targetHeight, true);
+        if (scaled != source) source.recycle();
+        return scaled;
     }
 
     /** Mean brightness on a coarse grid: enough to tell a black frame from a picture. */

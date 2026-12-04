@@ -184,7 +184,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     static final float MIN_HEIGHT_FIT = 0.85f;
 
     private final Context ctx;
-    private final int rowsBelowDock;
+    private int rowsBelowDock;
     private final boolean dockTitle;
     /** The owner's saved order (reorder button, Order): key -> rank. Empty when there is none or it no longer applies. */
     private Map<String, Integer> savedRanks = Collections.emptyMap();
@@ -730,9 +730,14 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     }
 
     void setColumns(int columns) {
-        if (this.columns != columns || this.dockSize != columns) {
+        setLayout(columns, this.rowsBelowDock);
+    }
+
+    void setLayout(int columns, int rowsBelowDock) {
+        if (this.columns != columns || this.dockSize != columns || this.rowsBelowDock != rowsBelowDock) {
             this.columns = columns;
             this.dockSize = columns;
+            this.rowsBelowDock = rowsBelowDock;
             notifyDataSetChanged();
         }
     }

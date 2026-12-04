@@ -199,7 +199,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
             if (source == null) return;
             Bitmap frame = ThumbCache.load(this, source);
-            if (frame == null) frame = ThumbCache.make(this, source, cfg.videoWallpaper);
             if (frame != null) root.setBackground(new BitmapDrawable(getResources(), frame));
         } catch (Exception ignored) {
             // A missing opening frame is only a cosmetic loss: the players draw over it a moment later.
@@ -213,6 +212,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private VideoWallpaperPlayer videoWallpaper;
     /** True while the film is actually on screen, so the minute tick leaves the picture rotation alone. */
     private boolean videoPlaying;
+    private android.app.Dialog settingsDrawer;
     private GlassView glass;
     private View ambient;
     private TextView heroName;
@@ -816,7 +816,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         int rowsBelowDock = cfg.rowsBelowDock;
         grid.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
             int h = b - t;
-            int want = gridPaddingTop(cfg, h, r - l);
+            int want = gridPaddingTop(activeConfig != null ? activeConfig : cfg, h, r - l);
             if (grid.getPaddingTop() != want) {
                 // Corrections land after a layout, so the rows would be seen travelling to their place (the "sliding
                 // in from the top" after a wallpaper change). Stay out of sight until a pass agrees with what is set.
@@ -945,8 +945,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         boolean buttonPanel = cfg.settingsButtonPanel;
         btnSettings.setOnClickListener(v -> {
-            if (launcherSettingsButton) startActivityForResult(
-                    new Intent(this, LauncherSettingsActivity.class), LAUNCHER_SETTINGS_REQUEST);
+            if (launcherSettingsButton) openLauncherSettings();
             // settings_button_panel: the on-screen button opens the same quick panel as settings_key_panel's keys.
             else if (buttonPanel) open(new Intent(this, QuickSettingsActivity.class));
             else open(systemIntent(Settings.ACTION_SETTINGS));
@@ -1156,8 +1155,117 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private boolean openLauncherSettingsIfAsked(Intent intent) {
         if (intent == null || !ACTION_LAUNCHER_SETTINGS.equals(intent.getAction())) return false;
         setIntent(new Intent(Intent.ACTION_MAIN));
-        startActivityForResult(new Intent(this, LauncherSettingsActivity.class), LAUNCHER_SETTINGS_REQUEST);
+        root.post(this::openLauncherSettings);
         return true;
+    }
+
+    private void openLauncherSettings() {
+        if (settingsDrawer != null && settingsDrawer.isShowing()) return;
+        settingsDrawer = LauncherSettingsPanel.showDrawer(this, new LauncherSettingsPanel.Host() {
+            @Override
+            public void onSettingChanged(LauncherSettingsPanel.ChangeType type) {
+                settingsRevision = settingsRevision();
+                Config cfg = Config.load(MainActivity.this);
+                activeConfig = cfg;
+                switch (type) {
+                    case CLOCK:
+                        applyClockFormat(cfg);
+                        break;
+                    case DOCK_OPACITY:
+                        applyDockOpacity(cfg);
+                        break;
+                    case WALLPAPER:
+                        reloadWallpaper(cfg);
+                        break;
+                    case LAYOUT:
+                        applyGridAndMotion(cfg);
+                        break;
+                    case ALL:
+                        applyClockFormat(cfg);
+                        applyDockOpacity(cfg);
+                        applyGridAndMotion(cfg);
+                        reloadWallpaper(cfg);
+                        break;
+                }
+            }
+
+            @Override
+            public void onReorder() {
+                toggleReorder();
+            }
+
+            @Override
+            public void onClosed() {
+                settingsDrawer = null;
+            }
+        });
+    }
+
+    private void applyClockFormat(Config cfg) {
+        clockFormat = cfg.clockFormat;
+        ClockFormat.apply(getWindow().getDecorView(), clockFormat);
+    }
+
+    private void applyDockOpacity(Config cfg) {
+        if (dockDecoration != null) {
+            dockDecoration.setOpacity(cfg.dockOpacity, cinematic);
+            grid.invalidateItemDecorations();
+        }
+    }
+
+    private void applyGridAndMotion(Config cfg) {
+        animations = cfg.animations;
+        advancedEffects = cfg.animations && cfg.advancedEffects;
+        int appCount = adapter.appCount();
+        int effectiveColumns = Math.min(cfg.columns, Math.max(1, appCount));
+        COLUMNS = effectiveColumns;
+        if (!singleRow) {
+            GridLayoutManager lm = (GridLayoutManager) grid.getLayoutManager();
+            if (lm != null) lm.setSpanCount(COLUMNS);
+        }
+        adapter.setLayout(COLUMNS, cfg.rowsBelowDock);
+        // Rebind via setAdapter so recycled holders drop stale width/height from the previous column count.
+        grid.setAdapter(adapter);
+        if (dockDecoration != null) dockDecoration.setDockSize(COLUMNS);
+        if (grid.getWidth() > 0 && grid.getHeight() > 0) {
+            int want = gridPaddingTop(cfg, grid.getHeight(), grid.getWidth());
+            grid.setPadding(grid.getPaddingLeft(), want, grid.getPaddingRight(), grid.getPaddingBottom());
+        }
+        grid.invalidateItemDecorations();
+        grid.requestLayout();
+        grid.post(this::refitGlass);
+    }
+
+    private void reloadWallpaper(Config cfg) {
+        if (videoWallpaper != null) {
+            videoWallpaper.close();
+            videoWallpaper = null;
+        }
+        videoPlaying = false;
+        wallpaperPlayer.close();
+        root.setBackgroundColor(cfg.backgroundColor);
+        wallpaperPlayer = new WallpaperPlayer(this, root, cfg);
+        java.util.List<File> films = VideoWallpaperPlayer.videos(this);
+        if (cfg.singleWallpaper && !films.isEmpty()) {
+            File only = null;
+            for (File f : films) if (cfg.videoChoice != null && f.getName().equals(cfg.videoChoice)) only = f;
+            films = java.util.Collections.singletonList(only != null ? only : films.get(0));
+        }
+        videoWallpaper = cfg.videoWallpaper ? new VideoWallpaperPlayer(this, root, cfg.videoWallpaperDim, films) : null;
+        if (videoWallpaper != null) {
+            videoWallpaper.onFailed = () -> {
+                videoPlaying = false;
+                sky.setVisibility(View.VISIBLE);
+                wallpaperPlayer.start();
+            };
+        }
+        videoPlaying = videoWallpaper != null && videoWallpaper.start();
+        if (videoPlaying) {
+            sky.setVisibility(View.GONE);
+        } else {
+            sky.setVisibility(View.VISIBLE);
+            wallpaperPlayer.start();
+        }
     }
 
     /**
@@ -1556,6 +1664,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (gameDay != null) gameDay.shutdown();
         unregisterReceiver(packageReceiver);
         if (openOnStartOnWake) unregisterReceiver(wakeReceiver);
+        if (settingsDrawer != null) {
+            settingsDrawer.dismiss();
+            settingsDrawer = null;
+        }
         wallpaperPlayer.close();
         if (videoWallpaper != null) videoWallpaper.close();
         ConnectivityManager cm = getApplicationContext().getSystemService(ConnectivityManager.class);   // as registered
@@ -3899,7 +4011,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         addInputRow(rows, popup, R.drawable.ic_swap_vert, getString(R.string.reorder), -1, this::toggleReorder);
         if (launcherSettingsButton) {
             addInputRow(rows, popup, R.drawable.ic_home_settings_pill, getString(R.string.launcher_settings), -1,
-                    () -> startActivityForResult(new Intent(this, LauncherSettingsActivity.class), LAUNCHER_SETTINGS_REQUEST));
+                    this::openLauncherSettings);
         } else {
             addInputRow(rows, popup, R.drawable.ic_settings, getString(R.string.settings), -1,
                     () -> open(systemIntent(Settings.ACTION_SETTINGS)));
@@ -3916,8 +4028,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         View panel = getLayoutInflater().inflate(R.layout.popup_inputs, root, false);
         LinearLayout rows = panel.findViewById(R.id.rows);
         PopupWindow popup = glassPopup(panel, (int) (200 * density));
-        if (!launcherSettingsButton) addSettingsMenuRow(rows, popup, R.string.launcher_settings, () -> startActivityForResult(
-                new Intent(this, LauncherSettingsActivity.class), LAUNCHER_SETTINGS_REQUEST));
+        if (!launcherSettingsButton) addSettingsMenuRow(rows, popup, R.string.launcher_settings, this::openLauncherSettings);
         // Firmware that ships its own settings app next to the AOSP one (Xiaomi China is one): the
         // vendor app holds pages the AOSP settings has no row for, such as Account & Security with
         // the ADB switch. Offered here only while one of them is installed.

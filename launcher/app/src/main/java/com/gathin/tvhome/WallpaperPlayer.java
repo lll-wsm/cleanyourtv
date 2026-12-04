@@ -168,6 +168,10 @@ final class WallpaperPlayer {
         active = false;
         closed = true;
         decoder.shutdownNow();
+        if (image.getParent() instanceof ViewGroup) ((ViewGroup) image.getParent()).removeView(image);
+        if (caption != null && caption.getParent() instanceof ViewGroup) {
+            ((ViewGroup) caption.getParent()).removeView(caption);
+        }
     }
 
     void update() {

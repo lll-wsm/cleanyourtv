@@ -24,6 +24,8 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
     private final float namesRoom;
     /** Light glass like the top bar's pills (config.xml dock_glass): a white tint that fades downwards. */
     private final boolean lightGlass;
+    private int opacity;
+    private boolean translucent;
     /** Padding all round the tiles equal to the gap between them (config.xml dock_even_padding). */
     private final boolean evenPadding;
     /** The band's top and bottom the glass gradient was made for; it is remade when they move. */
@@ -55,7 +57,7 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
         this.lightGlass = lightGlass;
         this.evenPadding = evenPadding;
         this.bandVisible = bandVisible;
-        band.setColor(translucent ? 0x8C121014 : (Math.round(opacity * 2.55f) << 24) | 0x141416);
+        setOpacity(opacity, translucent);
         edge.setStyle(Paint.Style.STROKE);
         edge.setStrokeWidth(density);
         edge.setColor(lightGlass ? 0x38FFFFFF : translucent ? 0x26FFFFFF : 0x1FFFFFFF);
@@ -63,6 +65,14 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
 
     void setDockSize(int dockSize) {
         this.dockSize = dockSize;
+    }
+
+    void setOpacity(int opacity, boolean translucent) {
+        this.opacity = opacity;
+        this.translucent = translucent;
+        band.setColor(translucent ? 0x8C121014 : (Math.round(opacity * 2.55f) << 24) | 0x141416);
+        shaderTop = Float.NaN;
+        shaderBottom = Float.NaN;
     }
 
     /** Concentric corners: the band's radius is the tiles' radius plus the band's padding around them. */
@@ -153,8 +163,12 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
         }
         rect.bottom += namesRoom;
         if (lightGlass && (rect.top != shaderTop || rect.bottom != shaderBottom)) {
-            // The pills' glass (pill_bg: white, 18% fading to 8%), a little fainter over this much larger area.
-            band.setShader(new LinearGradient(0, rect.top, 0, rect.bottom, 0x24FFFFFF, 0x0DFFFFFF,
+            // The pills' glass (pill_bg: white, 18% fading to 8%), scaled by dock_opacity so 0% leaves the outline alone.
+            float factor = Math.max(0f, Math.min(1f, opacity / 100f));
+            int topAlpha = Math.round(0x24 * factor);
+            int bottomAlpha = Math.round(0x0D * factor);
+            band.setShader(new LinearGradient(0, rect.top, 0, rect.bottom,
+                    (topAlpha << 24) | 0xFFFFFF, (bottomAlpha << 24) | 0xFFFFFF,
                     Shader.TileMode.CLAMP));
             shaderTop = rect.top;
             shaderBottom = rect.bottom;

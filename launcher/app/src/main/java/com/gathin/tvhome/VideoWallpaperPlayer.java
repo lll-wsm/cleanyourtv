@@ -1,11 +1,13 @@
 package com.gathin.tvhome;
 
 import android.content.Context;
-import android.graphics.SurfaceTexture;
 import android.graphics.Bitmap;
+import android.graphics.Matrix;
+import android.graphics.SurfaceTexture;
 import android.media.MediaPlayer;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.Surface;
 import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
@@ -47,7 +49,11 @@ final class VideoWallpaperPlayer {
 
     private MediaPlayer player;
     private SurfaceTexture texture;
+    private Surface surface;
     private int index;
+    private int videoWidth;
+    private int videoHeight;
+    private int consecutiveErrors;
     private boolean playing;
     private boolean closed;
     /** Set by a failed decode: the folder stays as it was, but this run falls back to the pictures. */
@@ -68,11 +74,13 @@ final class VideoWallpaperPlayer {
             @Override
             public void onSurfaceTextureAvailable(SurfaceTexture surface, int width, int height) {
                 texture = surface;
+                updateTransform();
                 if (playing) attach();
             }
 
             @Override
             public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int width, int height) {
+                updateTransform();
             }
 
             @Override
@@ -107,6 +115,7 @@ final class VideoWallpaperPlayer {
         if (closed || failed || files.isEmpty() || playing) return playing;
         playing = true;
         index = 0;
+        consecutiveErrors = 0;
         if (view.getParent() == null) {
             // Index 0: the film is the backdrop, and every other view in the layout paints over it.
             root.addView(view, 0, new FrameLayout.LayoutParams(
@@ -144,7 +153,10 @@ final class VideoWallpaperPlayer {
 
     /** Memory pressure: the film comes back on the next start, so give the decoder up now. */
     void releaseForMemoryPressure() {
-        if (playing) release();
+        if (playing) {
+            playing = false;
+            release();
+        }
     }
 
     void close() {
@@ -157,47 +169,93 @@ final class VideoWallpaperPlayer {
 
     private void attach() {
         release();
-        if (texture == null) return;
+        if (texture == null || !playing || files.isEmpty()) return;
         File file = files.get(index);
         MediaPlayer next = new MediaPlayer();
         try {
             next.setDataSource(file.getAbsolutePath());
-            next.setSurface(new android.view.Surface(texture));
+            surface = new Surface(texture);
+            next.setSurface(surface);
             next.setVolume(0f, 0f);
             next.setLooping(files.size() == 1);
+            next.setOnVideoSizeChangedListener((mp, width, height) -> {
+                videoWidth = width;
+                videoHeight = height;
+                updateTransform();
+            });
             next.setOnCompletionListener(mp -> {
                 if (!playing) return;
                 index = (index + 1) % files.size();
-                attach();
+                view.post(this::attach);
             });
             next.setOnErrorListener((mp, what, extra) -> {
                 Log.w(TAG, "video wallpaper could not play " + file.getName() + " (" + what + "/" + extra + ")");
-                failed = true;
-                player = null;
-                stop();
-                if (onFailed != null) onFailed.run();
+                onClipFailed();
                 return true;
             });
             next.setOnPreparedListener(mp -> {
+                consecutiveErrors = 0;
                 if (playing) mp.start();
             });
             next.prepareAsync();
             player = next;
         } catch (Exception e) {
             Log.w(TAG, "video wallpaper could not open " + file.getName(), e);
-            failed = true;
             next.release();
-            stop();
-            if (onFailed != null) onFailed.run();
+            onClipFailed();
         }
     }
 
-    private void release() {
-        if (player == null) return;
-        try {
-            player.release();
-        } catch (Exception ignored) {
+    private void onClipFailed() {
+        consecutiveErrors++;
+        if (playing && consecutiveErrors < files.size()) {
+            index = (index + 1) % files.size();
+            view.post(this::attach);
+            return;
         }
-        player = null;
+        failed = true;
+        stop();
+        if (onFailed != null) onFailed.run();
+    }
+
+    /** Scales the TextureView like ImageView.ScaleType.CENTER_CROP so non-16:9 clips never stretch. */
+    private void updateTransform() {
+        int viewW = view.getWidth();
+        int viewH = view.getHeight();
+        if (viewW <= 0 || viewH <= 0 || videoWidth <= 0 || videoHeight <= 0) return;
+        Matrix matrix = centerCropMatrix(viewW, viewH, videoWidth, videoHeight);
+        view.setTransform(matrix);
+    }
+
+    static Matrix centerCropMatrix(int viewW, int viewH, int videoW, int videoH) {
+        Matrix matrix = new Matrix();
+        float scaleX = 1f;
+        float scaleY = 1f;
+        float videoRatio = (float) videoW / videoH;
+        float viewRatio = (float) viewW / viewH;
+        if (videoRatio > viewRatio) {
+            scaleX = videoRatio / viewRatio;
+        } else if (viewRatio > videoRatio) {
+            scaleY = viewRatio / videoRatio;
+        }
+        matrix.setScale(scaleX, scaleY, viewW / 2f, viewH / 2f);
+        return matrix;
+    }
+
+    private void release() {
+        if (player != null) {
+            try {
+                player.release();
+            } catch (Exception ignored) {
+            }
+            player = null;
+        }
+        if (surface != null) {
+            try {
+                surface.release();
+            } catch (Exception ignored) {
+            }
+            surface = null;
+        }
     }
 }
