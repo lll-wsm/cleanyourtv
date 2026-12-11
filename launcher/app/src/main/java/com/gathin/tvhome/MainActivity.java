@@ -172,11 +172,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (this.dockRow && cfg.dockTitle && rowsBelowDock > 0) want = Math.max(want, (int) (AppAdapter.TITLE_ROOM_DP * density));
         if (!this.dockRow) want = (int) (AppAdapter.TOP_ROOM_DP * density);
         if (singleRow && !cfg.alwaysShowNames) want += (int) (29 * density);
-        // The floors above assume the dock fits; with the app library on, shelfClearance is the hero's height and can
-        // exceed the space left for the rows, which pushed the dock row off the bottom of the screen. Clamp the
-        // padding to what leaves the last row on screen, or the tray is lost to the user.
+        // Keep enough top padding for the hero shelf below the clock even when several rows sit below the dock.
+        int minTop = this.dockRow ? shelfClearance : 0;
         int maxTop = h - dockRow - gridRows - (int) (cfg.dockBottomRoom * density);
-        return Math.max(0, Math.min(want, Math.max(0, maxTop)));
+        return Math.max(minTop, Math.min(want, Math.max(minTop, maxTop)));
     }
 
     private void showOpeningFrame(Config cfg) {
@@ -313,6 +312,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private boolean glassShown;
     private final Rect tileRect = new Rect();
     private final Rect revealRect = new Rect();
+    private final Rect heroRect = new Rect();
     // Static so they survive the activity being destroyed while another app is open (low-memory TVs,
     // or Developer options → "Don't keep activities"); they only reset when the process dies.
     private static int lastFocused = 0;
@@ -625,6 +625,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // The hero is now a group (name, and the cinematic lines): without this every fade of the default
         // shelf would render it through an offscreen buffer first, as the glow above notes.
         hero.forceHasOverlappingRendering(false);
+        // The shelf's height arrives with its first measure; the name was placed before that on a cold start.
+        hero.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (heroShown && b - t != ob - ot) repositionHeroIfDockFocused();
+        });
         heroMeta = findViewById(R.id.heroMeta);
         heroDots = findViewById(R.id.heroDots);
         heroArt = findViewById(R.id.heroArt);
@@ -875,6 +879,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     glassScrollShiftX -= dx;
                     glass.setTranslationX(glass.getTranslationX() - dx);
                 }
+                // The shelf sits in root coordinates while its dock tile scrolls with the grid: follow it,
+                // or a smooth scroll back from the second row leaves the name at the old place.
+                if (heroShown && dockRow && (singleRow || lastFocused < COLUMNS)) hero.setY(hero.getY() - dy);
             }
         });
 
@@ -1233,7 +1240,34 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         grid.invalidateItemDecorations();
         grid.requestLayout();
-        grid.post(this::refitGlass);
+        syncFocusAndHeroAfterLayout();
+    }
+
+    /** Re-aligns the dock parking, glass highlight and hero title after an in-place grid change while settings are open. */
+    private void syncFocusAndHeroAfterLayout() {
+        grid.post(() -> {
+            if (isDestroyed() || adapter.appCount() == 0) return;
+            int pos = Math.max(0, Math.min(lastFocused, adapter.appCount() - 1));
+            RecyclerView.ViewHolder vh = grid.findViewHolderForAdapterPosition(pos);
+            View card = vh == null ? null : vh.itemView.findViewById(R.id.card);
+            if (card != null && card.getWidth() > 0) {
+                card.requestFocus();
+                onTileFocused(pos, card);
+                return;
+            }
+            grid.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
+                @Override
+                public void onGlobalLayout() {
+                    if (isDestroyed()) return;
+                    RecyclerView.ViewHolder h = grid.findViewHolderForAdapterPosition(pos);
+                    View c = h == null ? null : h.itemView.findViewById(R.id.card);
+                    if (c == null || c.getWidth() <= 0) return;
+                    grid.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                    c.requestFocus();
+                    onTileFocused(pos, c);
+                }
+            });
+        });
     }
 
     private void reloadWallpaper(Config cfg) {
@@ -2187,7 +2221,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     grid.post(this::refitGlass);
                 }
             }
-            showHero(position, park ? r.top - dy : r.top);
+            showHero(position, r.top);
         } else {
             // Below the dock (or in a plain grid) the glow follows the tile without the big name; letting it
             // fade out left the grid on plain black.
@@ -2205,7 +2239,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         int pos = Math.max(0, Math.min(lastFocused, adapter.appCount() - 1));
         RecyclerView.ViewHolder vh = grid.findViewHolderForAdapterPosition(pos);
         View card = vh == null ? null : vh.itemView.findViewById(R.id.card);
-        if (card == null || card.getWidth() <= 0 || !card.isFocused()) return;
+        if (card == null || card.getWidth() <= 0 || (!card.isFocused() && (settingsDrawer == null || !settingsDrawer.isShowing()))) return;
         float pad = 6f * density;
         float scale = adapter.focusScale();
         int w = (int) (card.getWidth() * scale + 2 * pad);
@@ -2219,14 +2253,37 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 || !glassCardRect.equals(r)) {
             onTileFocused(pos, card);
         }
+        // The dock padding lands after the first focus on a cold start, and scrollToPositionWithOffset moves
+        // the row without a scroll distance: place the shelf from the settled rect.
+        repositionHeroIfDockFocused();
     }
 
     // ---- top shelf -------------------------------------------------------------------------------
 
+    /** Places the shelf above the focused dock tile, whose top is dockTopInRoot in root coordinates. */
+    private void positionHero(float dockTopInRoot) {
+        hero.setY(dockTopInRoot - 14 * density - 26 * density - hero.getHeight());
+    }
+
+    /**
+     * Repositions the shelf from the focused tile's current rect. The tile's rect and the shelf's height can
+     * both still be from before a layout: on a cold start the shelf has no height yet, and coming back from
+     * the second row the dock is still scrolled away when focus lands on it.
+     */
+    private void repositionHeroIfDockFocused() {
+        if (!heroShown || !dockRow || adapter == null || adapter.appCount() == 0) return;
+        if (!singleRow && lastFocused >= COLUMNS) return;
+        RecyclerView.ViewHolder vh = grid.findViewHolderForAdapterPosition(lastFocused);
+        View card = vh == null ? null : vh.itemView.findViewById(R.id.card);
+        if (card == null || card.getWidth() <= 0) return;
+        heroRect.set(0, 0, card.getWidth(), card.getHeight());
+        root.offsetDescendantRectToMyCoords(card, heroRect);
+        positionHero(heroRect.top);
+    }
+
     private void showHero(int position, float dockTopInRoot) {
         String label = adapter.labelAt(position);
         int color = adapter.ambientColorAt(position);
-        float y = dockTopInRoot - 14 * density - 26 * density - hero.getHeight();
         boolean changed = !label.contentEquals(heroName.getText());
         if (cinematic && heroArtAlpha > 0f) showHeroArt(position);
 
@@ -2236,7 +2293,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             hero.animate().cancel();
             ambient.animate().cancel();
             fillHero(position, label);
-            hero.setY(y);
+            positionHero(dockTopInRoot);
             hero.setTranslationX(0f);
             hero.setAlpha(1f);
             if (ambientGlow) {
@@ -2252,7 +2309,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             hero.animate().cancel();
             ambient.animate().cancel();
             fillHero(position, label);
-            hero.setY(y);
+            positionHero(dockTopInRoot);
             hero.setTranslationX(0f);
             hero.animate().alpha(1f).setDuration(260).start();
             if (ambientGlow) {
@@ -2264,7 +2321,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (advancedEffects) hero.animate().cancel();
             hero.animate().alpha(0f).translationX(-12 * density).setDuration(120).withEndAction(() -> {
                 fillHero(position, label);
-                hero.setY(y);
+                positionHero(dockTopInRoot);
                 hero.setTranslationX(12 * density);
                 hero.animate().alpha(1f).translationX(0f).setDuration(200).start();
             }).start();
@@ -2281,7 +2338,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 }).start();
             }
         } else {
-            hero.setY(y);
+            positionHero(dockTopInRoot);
             // onPause cancels the fade-ins, and a second Home during one lands on the same tile, which starts none:
             // finish them, or the shelf and the glow stay dim until focus moves to another app.
             if (hero.getAlpha() < 1f) hero.animate().alpha(1f).setDuration(260).start();
