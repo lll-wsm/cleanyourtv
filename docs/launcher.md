@@ -73,14 +73,17 @@ and from the first step it leaves the menu. An empty dock place has no menu.
 The launcher's own page has these rows, top to bottom:
 
 - **Reorder apps**, only with `launcher_settings_button`, the same as the menu's.
-- **Apps per row** 4, 5, 6 or 7; **Rows below dock** 0 to 3, how many rows of tiles stay visible under the
-  dock band; **Dock band opacity** 100%, 70%, 50% or 30%. The last two only do anything while the dock is
+- **Apps per row** 4, 5, 6, 7, 8, 10 or 12; **Rows below dock** 0 to 3, how many rows of tiles stay visible under the
+  dock band; **Dock band opacity** 100%, 70%, 50%, 30% or 0%. The last two only do anything while the dock is
   its own row (`dock_row`, on by default).
 - **Clock**: **System** follows the TV's 12- or 24-hour setting; **12-hour** or **24-hour** sets the launcher's
   clocks (Home and the clock screensaver) to that, whatever the TV uses (`clock_format` in a theme).
-- **Wallpaper**: one picture from the theme's collection (or its `wallpaper.jpg`), **None**, or **Theme
-  default**. A pick holds that picture and stops the rotation until you choose Theme default, press
-  Follow theme, or push the theme again.
+- **Wallpaper**: shows the current picture and opens the picture picker. The picker can also **import** new
+  pictures from the TV's storage and edit the rotation pool (which pictures take part in the rotation).
+- **Video wallpaper** on or off, and **Choose a video…** opens the video picker, which imports `.mp4` clips
+  from the TV's storage.
+- **Wallpaper mode**: one picture held still, or rotating; the rotation interval at which it moves is the
+  theme's `wallpaper_rotation_minutes` or config.xml's `wallpaper_rotation_seconds`.
 - **Animations** on or off, and **Advanced effects** (tile lift, icon zoom and smooth ambient-colour
   transitions; they may use more memory) once animations are on.
 - **Open on start**, only with `open_on_start_choice`: Off, or an app that opens instead of Home the first

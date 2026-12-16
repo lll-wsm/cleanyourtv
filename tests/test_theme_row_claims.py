@@ -324,7 +324,11 @@ class ReaderTest(unittest.TestCase):
         self.assertIn("no grid rows below", found[0])
 
     def test_a_row_that_states_a_layout_its_config_does_not_set_is_reported(self):
-        readme, root = self.tree("Six columns and one grid row visible under the dock.", {"wallpaper": True})
+        word = "Six" if int(built_in("columns")) != 6 else "Five"
+        rows = int(built_in("rows_below_dock"))
+        rows_claim = 1 if rows != 1 else 2
+        readme, root = self.tree(f"{word} columns and {rows_claim} grid rows visible under the dock.",
+                                 {"wallpaper": True})
         found = problems(readme, root)
         self.assertEqual(2, len(found), found)
         self.assertTrue(all("built-in" in line for line in found), found)

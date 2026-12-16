@@ -17,6 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 LAYOUT = ROOT / "launcher/app/src/main/res/layout/activity_launcher_settings.xml"
 ACTIVITY = ROOT / "launcher/app/src/main/java/com/gathin/tvhome/LauncherSettingsActivity.java"
+PANEL = ROOT / "launcher/app/src/main/java/com/gathin/tvhome/LauncherSettingsPanel.java"
 STRINGS = ROOT / "launcher/app/src/main/res/values/strings.xml"
 GUIDE = ROOT / "docs" / "launcher.md"
 
@@ -70,7 +71,7 @@ def row_labels(layout_text, activity_text, strings):
         elif style.endswith("SettingsRow"):
             # A row whose label the code writes: `<id>.setText(getString(R.string.<name>` in the activity.
             view_id = attr(view, "id").split("/")[-1]
-            found = re.search(r"\b%s\.setText\(\s*getString\(R\.string\.([a-z_0-9]+)"
+            found = re.search(r"\b%s\.setText\(\s*(?:activity\.)?getString\(R\.string\.([a-z_0-9]+)"
                               % re.escape(view_id), activity_text) if view_id else None
             if not found:
                 continue
@@ -128,7 +129,7 @@ class ScreenRows(unittest.TestCase):
 
     def setUp(self):
         self.layout_text = LAYOUT.read_text(encoding="utf-8")
-        self.activity_text = ACTIVITY.read_text(encoding="utf-8")
+        self.activity_text = ACTIVITY.read_text(encoding="utf-8") + "\n" + PANEL.read_text(encoding="utf-8")
         self.strings = english_strings(STRINGS.read_text(encoding="utf-8"))
         self.rows = row_labels(self.layout_text, self.activity_text, self.strings)
         self.section = detail_section(GUIDE.read_text(encoding="utf-8"), SUMMARY)
@@ -148,14 +149,14 @@ class ScreenRows(unittest.TestCase):
     def test_readme_names_the_numbers_under_each_row(self):
         columns = numbered("columns_label", self.layout_text)
         under_dock = numbered("rows_below_dock_label", self.layout_text)
-        self.assertEqual(columns, ["4", "5", "6", "7"])
+        self.assertEqual(columns, ["4", "5", "6", "7", "8", "10", "12"])
         self.assertEqual(under_dock, ["0", "1", "2", "3"])
         opacities = re.search(r"DOCK_OPACITIES\s*=\s*\{([0-9,\s]+)\}", self.activity_text).group(1)
         opacities = [value.strip() for value in opacities.split(",") if value.strip()]
         section = normalise(self.section)
-        self.assertIn("%s, %s, %s or %s" % tuple(columns), section)
+        self.assertIn(", ".join(columns[:-1]) + " or " + columns[-1], section)
         self.assertIn("%s to %s" % (under_dock[0], under_dock[-1]), section)
-        self.assertIn("%s%%, %s%%, %s%% or %s%%" % tuple(opacities), section)
+        self.assertIn(", ".join(v + "%" for v in opacities[:-1]) + " or " + opacities[-1] + "%", section)
 
     def test_a_row_the_readme_leaves_out_is_reported(self):
         rows = [("reorderChoice", "Reorder apps"), ("walls", "Wallpaper")]
