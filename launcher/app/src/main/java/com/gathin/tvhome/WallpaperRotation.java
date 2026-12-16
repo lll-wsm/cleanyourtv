@@ -5,14 +5,17 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Random;
+import java.util.Set;
 
 final class WallpaperRotation {
     /** Playback orders persisted in config.json (wallpaper_order). */
     static final String ORDER_SEQUENTIAL = "sequential";
     static final String ORDER_SHUFFLE = "shuffle";
+    static final String POOL_KEY = "wallpaper_pool";
 
     static boolean validOrder(String order) {
         return ORDER_SEQUENTIAL.equals(order) || ORDER_SHUFFLE.equals(order);
@@ -54,6 +57,31 @@ final class WallpaperRotation {
         File picked = find(collection, choice);
         if (picked == null && single != null && choice.equals(single.getName())) picked = single;
         return picked == null ? null : Collections.singletonList(picked);
+    }
+
+    /**
+     * The choice that applies in the wallpaper mode: in single mode a picked picture holds Home still, while in
+     * rotate mode only "none" holds, so the whole collection turns instead of staying on the picked picture.
+     */
+    static String choiceForMode(String choice, boolean single) {
+        if (single) return choice;
+        return CHOICE_NONE.equals(choice) ? choice : null;
+    }
+
+    /**
+     * Filters the collection to the user's chosen rotation pool. A null pool means no pool was ever chosen (all
+     * pictures rotate); an empty set means the user removed every picture from it. If none of the pooled files
+     * still exist on disk it falls back to the full collection, so a renamed folder does not leave Home blank.
+     */
+    static List<File> filterPool(List<File> all, Set<String> pool) {
+        if (all == null || all.isEmpty() || pool == null) return all;
+        if (pool.isEmpty()) return Collections.emptyList();
+        Set<String> wanted = new HashSet<>(pool);
+        List<File> filtered = new ArrayList<>();
+        for (File file : all) {
+            if (wanted.contains(file.getName())) filtered.add(file);
+        }
+        return filtered.isEmpty() ? all : filtered;
     }
 
     static File pick(List<File> images, String previous, Random random) {

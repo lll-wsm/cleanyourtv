@@ -229,7 +229,6 @@ final class LauncherSettingsPanel {
             refresh();
         });
 
-        root.findViewById(R.id.chooseWallpaperChoice).setOnClickListener(v -> openPicker(WallpaperPickerActivity.KIND_STILLS));
         root.findViewById(R.id.chooseVideoChoice).setOnClickListener(v -> openPicker(WallpaperPickerActivity.KIND_VIDEOS));
 
         videoWallpaperChoice = root.findViewById(R.id.videoWallpaperChoice);
@@ -274,8 +273,8 @@ final class LauncherSettingsPanel {
         followThemeChoice.setOnClickListener(v -> {
             if (!hasOnTvChoices()) return;
             choices.edit().remove("columns").remove(Config.ROWS_BELOW_DOCK_KEY).remove("animations")
-                    .remove("advanced_effects").remove(Config.WALLPAPER_CHOICE_KEY).remove(VIDEO_WALLPAPER_KEY)
-                    .remove("wallpaper_mode").remove("video_choice")
+                    .remove("advanced_effects").remove(Config.WALLPAPER_CHOICE_KEY).remove(WallpaperRotation.POOL_KEY)
+                    .remove(VIDEO_WALLPAPER_KEY).remove("wallpaper_mode").remove("video_choice")
                     .remove(Config.DOCK_OPACITY_KEY).remove(Config.CLOCK_FORMAT_KEY).remove(OpenOnStart.KEY).commit();
             Config current = Config.load(activity);
             columns = current.columns;
@@ -315,7 +314,7 @@ final class LauncherSettingsPanel {
 
     private void openPicker(String kind) {
         if (floating) {
-            WallpaperPickerPanel.showDialog(activity, kind, () -> {
+            WallpaperPickerPanel.showDialog(activity, kind, closePicker -> {
                 Config latest = Config.load(activity);
                 videoWallpaper = latest.videoWallpaper;
                 wallpaperMode = latest.singleWallpaper ? "single" : "rotate";
@@ -403,7 +402,6 @@ final class LauncherSettingsPanel {
         wallpaperModeChoice.setText(activity.getString(R.string.wallpaper_mode_state,
                 activity.getString("single".equals(wallpaperMode)
                         ? R.string.wallpaper_mode_single : R.string.wallpaper_mode_rotate)));
-        ((TextView) root.findViewById(R.id.chooseWallpaperChoice)).setText(R.string.choose_wallpaper);
         ((TextView) root.findViewById(R.id.chooseVideoChoice)).setText(R.string.choose_video);
         videoWallpaperChoice.setText(activity.getString(R.string.video_wallpaper_state,
                 activity.getString(videoWallpaper ? R.string.on : R.string.off)));
@@ -413,7 +411,8 @@ final class LauncherSettingsPanel {
                 activity.getString(advancedEffects ? R.string.on : R.string.off)));
         advancedChoice.setEnabled(animations);
         advancedChoice.setAlpha(animations ? 1f : 0.5f);
-        String wallpaperCurrent = choices.getString(Config.WALLPAPER_CHOICE_KEY, null);
+        String wallpaperCurrent = WallpaperRotation.choiceForMode(
+                choices.getString(Config.WALLPAPER_CHOICE_KEY, null), "single".equals(wallpaperMode));
         wallpaperChoice.setText(activity.getString(R.string.wallpaper_state,
                 "none".equals(wallpaperCurrent) ? activity.getString(R.string.wallpaper_none)
                         : wallpaperCurrent != null ? wallpaperCurrent
@@ -425,7 +424,8 @@ final class LauncherSettingsPanel {
     private boolean hasOnTvChoices() {
         return choices.contains("columns") || choices.contains(Config.ROWS_BELOW_DOCK_KEY)
                 || choices.contains("animations") || choices.contains("advanced_effects")
-                || choices.contains(Config.WALLPAPER_CHOICE_KEY) || choices.contains(VIDEO_WALLPAPER_KEY)
+                || choices.contains(Config.WALLPAPER_CHOICE_KEY) || choices.contains(WallpaperRotation.POOL_KEY)
+                || choices.contains(VIDEO_WALLPAPER_KEY)
                 || choices.contains("wallpaper_mode") || choices.contains("video_choice")
                 || choices.contains(Config.DOCK_OPACITY_KEY)
                 || choices.contains(Config.CLOCK_FORMAT_KEY) || choices.contains(OpenOnStart.KEY);

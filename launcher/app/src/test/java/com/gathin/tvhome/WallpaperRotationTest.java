@@ -113,6 +113,29 @@ public class WallpaperRotationTest {
     }
 
     @Test
+    public void rotateIgnoresAPickedPictureButKeepsNone() {
+        assertEquals("b.jpg", WallpaperRotation.choiceForMode("b.jpg", true));
+        assertNull(WallpaperRotation.choiceForMode(null, true));
+        // Rotating walks the whole collection instead of staying on the picture picked in single mode.
+        assertNull(WallpaperRotation.choiceForMode("b.jpg", false));
+        assertEquals(WallpaperRotation.CHOICE_NONE, WallpaperRotation.choiceForMode(WallpaperRotation.CHOICE_NONE, false));
+        assertEquals(WallpaperRotation.CHOICE_NONE, WallpaperRotation.choiceForMode(WallpaperRotation.CHOICE_NONE, true));
+    }
+
+    @Test
+    public void poolFiltersCollectionAndFallsBackWhenEmptyOrMissing() {
+        List<File> all = Arrays.asList(new File("a.jpg"), new File("b.jpg"), new File("c.jpg"));
+        assertEquals(names(all), names(WallpaperRotation.filterPool(all, null)));
+        // An explicit empty selection keeps every picture out of the rotation instead of meaning "all".
+        assertTrue(WallpaperRotation.filterPool(all, Collections.emptySet()).isEmpty());
+        assertEquals(Arrays.asList("a.jpg", "c.jpg"),
+                names(WallpaperRotation.filterPool(all, new java.util.HashSet<>(Arrays.asList("a.jpg", "c.jpg")))));
+        // If none of the pooled files exist anymore, fall back to the full collection instead of going blank.
+        assertEquals(names(all),
+                names(WallpaperRotation.filterPool(all, Collections.singleton("deleted.jpg"))));
+    }
+
+    @Test
     public void homeRebuildsWhenTheSettingsRevisionMoved() {
         assertFalse(Config.settingsChanged(0, 0));
         assertFalse(Config.settingsChanged(3, 3));

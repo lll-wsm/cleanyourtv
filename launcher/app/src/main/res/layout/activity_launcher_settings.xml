@@ -127,11 +127,6 @@
             android:layout_marginTop="12dp" />
 
         <TextView
-            android:id="@+id/chooseWallpaperChoice"
-            style="@style/SettingsRow"
-            android:layout_marginTop="12dp" />
-
-        <TextView
             android:id="@+id/chooseVideoChoice"
             style="@style/SettingsRow"
             android:layout_marginTop="12dp" />

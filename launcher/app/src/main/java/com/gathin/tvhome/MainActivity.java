@@ -515,8 +515,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             // signal level, so only it needs this minute's binder calls (about 7 ms on the UI thread).
             if (festive) updateWifiLabel();
             sky.update();
-            if (!videoPlaying) wallpaperPlayer.update();
             handler.postDelayed(this, MINUTE_MS);
+        }
+    };
+    /** Wallpaper rotation runs on its own short tick: a 30-second interval must not wait for the minute tick. */
+    private static final long WALLPAPER_TICK_MS = 5_000L;
+    private final Runnable wallpaperTick = new Runnable() {
+        @Override
+        public void run() {
+            if (!videoPlaying) wallpaperPlayer.update();
+            handler.postDelayed(this, WALLPAPER_TICK_MS);
         }
     };
 
@@ -1413,6 +1421,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // the players paint over it as soon as they have the real thing.
         if (activeConfig != null) showOpeningFrame(activeConfig);
         handler.postDelayed(minuteTick, MINUTE_MS);
+        handler.postDelayed(wallpaperTick, WALLPAPER_TICK_MS);
         if (festive && lamp != null) {
             lamp.start();
             LocalDate today = LocalDate.now();
@@ -1435,6 +1444,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (MediaImporter.handleActivityResult(this, requestCode, resultCode, data)) return;
         if (requestCode == LAUNCHER_SETTINGS_REQUEST && resultCode == RESULT_OK
                 && data != null && data.getBooleanExtra(LauncherSettingsActivity.EXTRA_REORDER, false)) {
             getIntent().putExtra(LauncherSettingsActivity.EXTRA_REORDER, true);
@@ -1617,6 +1627,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         ambient.animate().cancel();
         heroArt.animate().cancel();
         handler.removeCallbacks(minuteTick);
+        handler.removeCallbacks(wallpaperTick);
         handler.removeCallbacks(openWhenOnline);
         startPending = null;   // leaving Home before the network came back: the boot's app stays closed
         stopStats();
@@ -1687,6 +1698,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         boolean onTile = newF != null && newF.getId() == R.id.card;
         if (!onTile) hideGlass();
     };
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        MediaImporter.handlePermissionResult(this, requestCode, grantResults);
+    }
 
     @Override
     protected void onDestroy() {

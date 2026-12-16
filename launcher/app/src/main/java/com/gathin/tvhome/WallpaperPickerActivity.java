@@ -18,6 +18,18 @@ public class WallpaperPickerActivity extends Activity {
     }
 
     @Override
+    protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        MediaImporter.handleActivityResult(this, requestCode, resultCode, data);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        MediaImporter.handlePermissionResult(this, requestCode, grantResults);
+    }
+
+    @Override
     protected void onDestroy() {
         super.onDestroy();
         if (panel != null) panel.destroy();

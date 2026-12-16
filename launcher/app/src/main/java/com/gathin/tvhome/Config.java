@@ -212,7 +212,7 @@ final class Config {
     final File wallpaper;
     /** Rotating theme images, or the single wallpaper when no collection is configured. */
     final List<File> wallpapers;
-    final int wallpaperRotationMinutes;
+    final int wallpaperRotationSeconds;
     final int wallpaperDim;
     /** The dock band's opacity in percent (config.json dock_opacity, 30-100): below 100 the wallpaper shows through. */
     final int dockOpacity;
@@ -311,7 +311,7 @@ final class Config {
                    boolean shamsiDate, String greetingName, boolean moduleCards, boolean reducedMotion, boolean bootToLiveTv, boolean openOnStartChoice, boolean dockTitle, boolean dockRow, boolean topMenu, boolean launcherSettingsButton, boolean reorderButton, boolean showNetworkPill, boolean showInputsPill, boolean iconOnlyButtons, boolean iconOnlyInputs, boolean libraryButton, boolean showLibraryPill, int wifiLabelWidth, boolean alwaysShowNames, boolean wallpaperTrueColor, boolean focusOvershoot, String vpnApp,
                    boolean showHomeSettingsShortcut, boolean showStats, String gameDay, boolean appLibrary, boolean appLibrarySelection, boolean libraryOkOpens, boolean uniformTiles, int backgroundColor, int skyIntensity,
                    int[] settingsKeycodes, boolean settingsKeyPanel, boolean restoreKeyServices, boolean wallpaperEnabled, File wallpaper, List<File> wallpapers,
-                   int wallpaperRotationMinutes, int wallpaperDim, int dockOpacity, String wallpaperOrder, boolean overlayApplied,
+                   int wallpaperRotationSeconds, int wallpaperDim, int dockOpacity, String wallpaperOrder, boolean overlayApplied,
                    Festival festival, int[] inputKeycodes, List<String> appKeys, String stockHomeRedirect,
                    List<RaceWeekend.Race> raceCalendar, boolean cinematicHome, boolean ambientGlow, boolean appGlow, boolean fadeRows, int homeIdleClockMinutes,
                    boolean keyFilter, boolean dockGlass, String glowStyle, boolean wallpaperCaptions,
@@ -396,7 +396,7 @@ final class Config {
         this.wallpaperEnabled = wallpaperEnabled;
         this.wallpaper = wallpaper;
         this.wallpapers = Collections.unmodifiableList(wallpapers);
-        this.wallpaperRotationMinutes = wallpaperRotationMinutes;
+        this.wallpaperRotationSeconds = wallpaperRotationSeconds;
         this.wallpaperDim = wallpaperDim;
         this.dockOpacity = dockOpacity;
         this.wallpaperOrder = wallpaperOrder;
@@ -551,7 +551,7 @@ final class Config {
         int dockBottomRoom = res.getInteger(R.integer.dock_bottom_room);
         String tileShape = res.getString(R.string.tile_shape);
         boolean defaultWallpaper = res.getBoolean(R.bool.default_wallpaper);
-        int wallpaperRotationMinutes = res.getInteger(R.integer.wallpaper_rotation_minutes);
+        int wallpaperRotationSeconds = res.getInteger(R.integer.wallpaper_rotation_seconds);
         int wallpaperDimDefault = res.getInteger(R.integer.wallpaper_dim);
         int dockOpacityDefault = res.getInteger(R.integer.dock_opacity);
         boolean appGlow = res.getBoolean(R.bool.app_glow);
@@ -737,8 +737,10 @@ final class Config {
         // A theme can also switch the wallpaper off while the file is still there (config.xml default_wallpaper).
         boolean wallpaperEnabled = json == null ? defaultWallpaper : bool(json, "wallpaper", defaultWallpaper);
         if (!wallpaperEnabled) wallpaper = null;
-        int rotationMinutes = json == null ? wallpaperRotationMinutes
-                : integer(json, "wallpaper_rotation_minutes", wallpaperRotationMinutes, 0, 1440);
+        // config.xml decides in seconds (30 by default); a theme's wallpaper_rotation_minutes still wins.
+        int themeRotationMinutes = json == null ? -1
+                : integer(json, "wallpaper_rotation_minutes", -1, 0, 1440);
+        int rotationSeconds = themeRotationMinutes >= 0 ? themeRotationMinutes * 60 : wallpaperRotationSeconds;
         int wallpaperDim = json == null ? wallpaperDimDefault
                 : integer(json, "wallpaper_dim", wallpaperDimDefault, 0, 90);
         int dockOpacity = json == null ? dockOpacityDefault
@@ -749,22 +751,26 @@ final class Config {
                 : string(json, "wallpaper_order", WallpaperRotation.ORDER_SHUFFLE);
         // An unknown order must not silently change how an existing collection rotates.
         if (!WallpaperRotation.validOrder(wallpaperOrder)) wallpaperOrder = WallpaperRotation.ORDER_SHUFFLE;
+        List<File> collection = dir == null ? Collections.emptyList()
+                : WallpaperRotation.images(new File(dir, "wallpapers"));
+        Set<String> pool = choices.getStringSet(WallpaperRotation.POOL_KEY, null);
         List<File> wallpapers = new ArrayList<>();
-        if (rotationMinutes > 0 && dir != null && wallpaperEnabled) {
-            wallpapers.addAll(WallpaperRotation.images(new File(dir, "wallpapers")));
+        if (rotationSeconds > 0 && dir != null && wallpaperEnabled) {
+            wallpapers.addAll(WallpaperRotation.filterPool(collection, pool));
         }
         if (wallpapers.isEmpty() && wallpaper != null) wallpapers.add(wallpaper);
         // An on-TV wallpaper pick overrides the theme: a filename from the wallpapers/
         // collection, or "none". Unset means the theme decides (off by default).
+        boolean singleWallpaperMode = "single".equals(choices.getString("wallpaper_mode", "rotate"));
         String wallpaperChoice = choices.getString(WALLPAPER_CHOICE_KEY, null);
         // Wallpaper mode: "single" holds one picture still. Without a pick of its own it takes the first one, so
         // switching to single does not need a second trip to the picker.
-        if ("single".equals(choices.getString("wallpaper_mode", "rotate")) && wallpaperChoice == null && dir != null) {
-            List<File> all = WallpaperRotation.images(new File(dir, "wallpapers"));
-            wallpaperChoice = all.isEmpty() ? null : all.get(0).getName();
+        if (singleWallpaperMode && wallpaperChoice == null && !collection.isEmpty()) {
+            wallpaperChoice = collection.get(0).getName();
         }
-        List<File> chosen = WallpaperRotation.chosen(dir == null ? Collections.emptyList()
-                : WallpaperRotation.images(new File(dir, "wallpapers")), wallpaper, wallpaperChoice);
+        // Rotating walks the whole collection: a picture picked in single mode must not pin it to one file.
+        wallpaperChoice = WallpaperRotation.choiceForMode(wallpaperChoice, singleWallpaperMode);
+        List<File> chosen = WallpaperRotation.chosen(collection, wallpaper, wallpaperChoice);
         if (chosen != null) {
             wallpapers.clear();
             wallpapers.addAll(chosen);
@@ -783,7 +789,7 @@ final class Config {
                 iconOnlyButtons, iconOnlyInputs, libraryButton, showLibraryPill, wifiLabelWidth, alwaysShowNames, wallpaperTrueColor, focusOvershoot,
                 vpn, homeSettings, showStats, gameDay, library, librarySelection, libraryOkOpens, uniformTiles, background,
                 Math.max(0, Math.min(100, skyIntensity)), settingsKeycodes, settingsKeyPanel, restoreKeyServices, wallpaperEnabled, wallpaper,
-                wallpapers, rotationMinutes, wallpaperDim, dockOpacity, wallpaperOrder, applied, festival, inputKeycodes, appKeys, stockHomeRedirect,
+                wallpapers, rotationSeconds, wallpaperDim, dockOpacity, wallpaperOrder, applied, festival, inputKeycodes, appKeys, stockHomeRedirect,
                 json == null ? Collections.emptyList() : raceCalendar(json), cinematic, ambientGlow, appGlow, fadeRows,
                 Math.max(0, idleClockMinutes), keyFilter, dockGlass, glowStyle, wallpaperCaptions, handleViewInputs, tileMenu, dockEvenPadding,
                 dockBand, cinematicDots, cinematicWhiteFocus, wifiStatusColor, cinematicScrim, cinematicArt, wallpaperMoods, gamepadPassthrough,
@@ -794,7 +800,7 @@ final class Config {
                 settingsKeyClearTask, settingsButtonPanel, videoWallpaper, Math.max(0, Math.min(90, videoWallpaperDim)),
                 settingsVendorFirst, screensaverVendorFirst, Math.max(0, Math.min(120, dockBottomRoom)), tileShape,
                 choices.getString("video_choice", null),
-                "single".equals(choices.getString("wallpaper_mode", "rotate")));
+                singleWallpaperMode);
     }
 
     /**

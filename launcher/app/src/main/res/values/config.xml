@@ -409,8 +409,8 @@
     <bool name="wallpaper_captions">false</bool>
     <!-- Show a wallpaper behind Home when one is available (config.xml default_wallpaper). false shows the plain background. -->
     <bool name="default_wallpaper">true</bool>
-    <!-- Minutes between wallpaper changes in the wallpapers/ collection (config.xml wallpaper_rotation_minutes). 0 shows one still picture. -->
-    <integer name="wallpaper_rotation_minutes">60</integer>
+    <!-- Seconds between wallpaper changes in the wallpapers/ collection (config.xml wallpaper_rotation_seconds). 0 shows one still picture. -->
+    <integer name="wallpaper_rotation_seconds">30</integer>
     <!-- How far the wallpaper is dimmed, 0 to 90, so the clock and names stay readable (config.xml wallpaper_dim). -->
     <integer name="wallpaper_dim">30</integer>
     <!-- Dock band opacity in percent, 0 to 100 (config.xml dock_opacity). 100 is solid. -->
